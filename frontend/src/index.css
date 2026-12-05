@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    @apply bg-surface-base text-ink font-sans;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-accent ring-offset-2 ring-offset-surface-base;
+  }
+}
+
+@layer components {
+  .metric-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint;
+  }
+}
+
+/* Leaflet injects its own marker styling; these rules keep the map chrome in
+   line with the dashboard surface. */
+.leaflet-container {
+  @apply font-sans;
+  background: #e7eaf0;
+}
+
+.leaflet-popup-content-wrapper {
+  @apply rounded-lg shadow-card;
+}
+
+.leaflet-popup-content {
+  @apply m-0 p-3;
+}
+
+.device-marker {
+  @apply grid place-items-center;
+}
+
+.device-marker__pin {
+  @apply h-3.5 w-3.5 rounded-full border-2 border-white;
+  box-shadow: 0 0 0 2px rgba(16, 19, 26, 0.12);
+}
+
+.device-marker__pin--online {
+  background: #128a5b;
+}
+
+.device-marker__pin--offline {
+  background: #9aa3b2;
+}
+
+.device-marker--selected .device-marker__pin {
+  @apply h-4 w-4;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.25);
+}
+
+.leaflet-tooltip.device-bubble {
+  @apply rounded-md border border-line bg-white px-2 py-1 text-[11px] font-semibold text-ink-strong shadow-card;
+}
+
+.leaflet-tooltip.device-bubble::before {
+  display: none;
+}

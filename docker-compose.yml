@@ -1,0 +1,83 @@
+name: iot-telemetry-platform
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-iot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iot_password}
+      POSTGRES_DB: ${POSTGRES_DB:-iot_telemetry}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-iot} -d ${POSTGRES_DB:-iot_telemetry}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: postgres://${POSTGRES_USER:-iot}:${POSTGRES_PASSWORD:-iot_password}@postgres:5432/${POSTGRES_DB:-iot_telemetry}?sslmode=disable
+      MQTT_BROKER_URL: ${MQTT_BROKER_URL:-tcp://broker.emqx.io:1883}
+      MQTT_NAMESPACE: ${MQTT_NAMESPACE:?set MQTT_NAMESPACE to a unique value, the broker is public}
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      MQTT_CLIENT_ID_PREFIX: ${MQTT_CLIENT_ID_PREFIX:-iot-backend}
+      MQTT_QOS: ${MQTT_QOS:-1}
+      MQTT_INGEST_WORKERS: ${MQTT_INGEST_WORKERS:-4}
+      MQTT_INGEST_QUEUE_SIZE: ${MQTT_INGEST_QUEUE_SIZE:-1024}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      DEVICE_ONLINE_THRESHOLD: ${DEVICE_ONLINE_THRESHOLD:-20s}
+      TELEMETRY_DEFAULT_WINDOW: ${TELEMETRY_DEFAULT_WINDOW:-1h}
+      TELEMETRY_MAX_WINDOW: ${TELEMETRY_MAX_WINDOW:-24h}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
+        VITE_DEVICE_ONLINE_THRESHOLD_MS: ${VITE_DEVICE_ONLINE_THRESHOLD_MS:-20000}
+        VITE_MAX_CHART_POINTS: ${VITE_MAX_CHART_POINTS:-1200}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-3000}:8080"
+
+  simulator:
+    build:
+      context: ./simulator
+    restart: unless-stopped
+    environment:
+      MQTT_BROKER_URL: ${MQTT_BROKER_URL:-tcp://broker.emqx.io:1883}
+      MQTT_NAMESPACE: ${MQTT_NAMESPACE:?set MQTT_NAMESPACE to a unique value, the broker is public}
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      SIM_DEVICE_COUNT: ${SIM_DEVICE_COUNT:-3}
+      SIM_DEVICE_PREFIX: ${SIM_DEVICE_PREFIX:-sensor}
+      SIM_PUBLISH_INTERVAL: ${SIM_PUBLISH_INTERVAL:-5s}
+      SIM_CLIENT_ID_PREFIX: ${SIM_CLIENT_ID_PREFIX:-iot-sim}
+      SIM_LAT_MIN: ${SIM_LAT_MIN:-12.8900}
+      SIM_LAT_MAX: ${SIM_LAT_MAX:-13.0800}
+      SIM_LON_MIN: ${SIM_LON_MIN:-77.4800}
+      SIM_LON_MAX: ${SIM_LON_MAX:-77.7500}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+
+volumes:
+  postgres-data:
