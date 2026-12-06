@@ -1,5 +1,7 @@
 # IoT Telemetry & Live Monitoring Platform
 
+[![CI](https://github.com/manan1979/iot-telemetry-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/manan1979/iot-telemetry-platform/actions/workflows/ci.yml)
+
 An end-to-end IoT telemetry pipeline: simulated sensors publish over MQTT, a Go
 backend validates and persists every reading in PostgreSQL, and a React
 dashboard shows the fleet live on a map with one-hour history charts.
@@ -100,7 +102,9 @@ iot-telemetry-platform/
 │       ├── layouts/              AppShell (sidebar + top bar)
 │       ├── types/                shared API types
 │       └── utils/                formatting, telemetry merge logic
+├── .github/workflows/ci.yml      Go race tests + frontend + image builds
 ├── docker-compose.yml
+├── Makefile                      up / test / smoke / logs wrappers
 ├── .env.example
 └── README.md
 ```
@@ -152,6 +156,17 @@ No secrets are committed; `.env` is git-ignored.
 ```bash
 cp .env.example .env            # then set MQTT_NAMESPACE
 docker compose up --build
+```
+
+Or through the Makefile, which wraps the same commands:
+
+```bash
+make up        # create .env if missing, build and start everything
+make smoke     # hit health, devices and history on the running stack
+make logs      # follow backend and simulator logs
+make test      # every suite: Go race tests plus frontend typecheck/test/build
+make down      # stop (make clean also drops the database volume)
+make help      # list all targets
 ```
 
 - Dashboard: http://localhost:3000
@@ -431,6 +446,8 @@ Notes:
 
 ## 12. Testing
 
+`make test` runs all of the following; the individual commands are:
+
 ```bash
 # Backend: unit + concurrency tests (no infrastructure required)
 cd backend && go test -race ./...
@@ -484,6 +501,11 @@ Run locally against `broker.emqx.io` (3–5 devices): 104 messages ingested with
 JSON, topic/payload mismatch, out-of-range temperature, invalid latitude, bad
 timestamp, missing field), a duplicate suppressed, a foreign namespace ignored,
 and both processes shutting down cleanly on `SIGTERM`.
+
+Continuous integration runs the same checks on every push: both Go modules
+(`gofmt`, `go vet`, `go test -race`) with a real PostgreSQL service container,
+the frontend (typecheck, tests, production build), and a build of all three
+images.
 
 ### Verified under Docker Compose
 
