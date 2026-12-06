@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/manan1979/iot-telemetry-platform/backend/internal/domain"
 )
@@ -34,10 +36,51 @@ type HistoryPage struct {
 	HasMore  bool
 }
 
+// insertAttempts bounds the retries for transient serialisation failures.
+const insertAttempts = 4
+
 // Insert stores one reading and refreshes the device row in a single
 // transaction. Returns domain.ErrDuplicateRecord when the (device_id,
 // recorded_at) pair was already stored, which makes MQTT redelivery harmless.
+//
+// Concurrent writes for the same device can deadlock inside PostgreSQL: the
+// upsert speculatively inserts against two unique indexes on devices, and
+// workers that interleave there abort one of the transactions. That is a
+// transient condition, so the whole transaction is retried.
 func (r *TelemetryRepository) Insert(ctx context.Context, t domain.Telemetry) error {
+	var err error
+
+	for attempt := 1; attempt <= insertAttempts; attempt++ {
+		err = r.insertOnce(ctx, t)
+		if !isRetryable(err) {
+			return err
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(retryBackoff(attempt)):
+		}
+	}
+
+	return fmt.Errorf("insert telemetry for %s after %d attempts: %w", t.DeviceID, insertAttempts, err)
+}
+
+// isRetryable reports whether PostgreSQL aborted the transaction for a reason
+// that disappears on a retry: a deadlock or a serialisation failure.
+func isRetryable(err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return false
+	}
+	return pgErr.Code == pgerrcode.DeadlockDetected || pgErr.Code == pgerrcode.SerializationFailure
+}
+
+func retryBackoff(attempt int) time.Duration {
+	return time.Duration(attempt) * 5 * time.Millisecond
+}
+
+func (r *TelemetryRepository) insertOnce(ctx context.Context, t domain.Telemetry) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin telemetry transaction: %w", err)

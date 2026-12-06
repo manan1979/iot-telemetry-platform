@@ -6,21 +6,19 @@ import (
 	"io"
 	"log/slog"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	gws "github.com/gorilla/websocket"
 	"github.com/jackc/pgx/v5/pgxpool"
-	backend "github.com/manan1979/iot-telemetry-platform/backend"
-	"github.com/manan1979/iot-telemetry-platform/backend/internal/database"
 	"github.com/manan1979/iot-telemetry-platform/backend/internal/domain"
 	"github.com/manan1979/iot-telemetry-platform/backend/internal/httpapi"
 	"github.com/manan1979/iot-telemetry-platform/backend/internal/httpapi/handlers"
 	"github.com/manan1979/iot-telemetry-platform/backend/internal/mqttingest"
 	"github.com/manan1979/iot-telemetry-platform/backend/internal/repository"
 	"github.com/manan1979/iot-telemetry-platform/backend/internal/service"
+	"github.com/manan1979/iot-telemetry-platform/backend/internal/testsupport"
 	"github.com/manan1979/iot-telemetry-platform/backend/internal/websocket"
 )
 
@@ -28,25 +26,22 @@ import (
 // an MQTT-shaped payload through validation, PostgreSQL and the websocket hub,
 // with the broker replaced by a direct call to the ingestion handler.
 func TestIngestionReachesRestAndWebSocketClients(t *testing.T) {
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL is not set")
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	pool, err := database.Connect(ctx, database.PoolConfig{URL: url, MaxConns: 5, MinConns: 1, ConnectTimeout: 10 * time.Second})
+	// A schema of its own: go test runs this binary alongside the repository
+	// suite, and both would otherwise truncate the same tables.
+	pool, err := testsupport.OpenPool(ctx, "test_service")
 	if err != nil {
-		t.Fatalf("connect: %v", err)
+		t.Fatalf("open test pool: %v", err)
+	}
+	if pool == nil {
+		t.Skip("TEST_DATABASE_URL is not set")
 	}
 	defer pool.Close()
 
-	if err := database.Migrate(ctx, pool, backend.Migrations, logger); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	truncate(t, pool)
 
 	deviceRepo := repository.NewDeviceRepository(pool)

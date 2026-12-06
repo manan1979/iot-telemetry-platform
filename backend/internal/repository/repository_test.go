@@ -3,17 +3,15 @@ package repository_test
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	backend "github.com/manan1979/iot-telemetry-platform/backend"
-	"github.com/manan1979/iot-telemetry-platform/backend/internal/database"
 	"github.com/manan1979/iot-telemetry-platform/backend/internal/domain"
 	"github.com/manan1979/iot-telemetry-platform/backend/internal/repository"
+	"github.com/manan1979/iot-telemetry-platform/backend/internal/testsupport"
 )
 
 var pool *pgxpool.Pool
@@ -22,34 +20,20 @@ var pool *pgxpool.Pool
 // TEST_DATABASE_URL to enable it; without it the suite is skipped so unit tests
 // stay runnable with no infrastructure.
 func TestMain(m *testing.M) {
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		os.Exit(m.Run())
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	connected, err := database.Connect(ctx, database.PoolConfig{
-		URL:            url,
-		MaxConns:       5,
-		MinConns:       1,
-		ConnectTimeout: 15 * time.Second,
-	})
+	connected, err := testsupport.OpenPool(ctx, "test_repository")
 	if err != nil {
 		slog.Error("repository tests require a reachable TEST_DATABASE_URL", "error", err)
 		os.Exit(1)
 	}
 
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	if err := database.Migrate(ctx, connected, backend.Migrations, logger); err != nil {
-		slog.Error("migrate test database", "error", err)
-		os.Exit(1)
-	}
-
 	pool = connected
 	code := m.Run()
-	pool.Close()
+	if pool != nil {
+		pool.Close()
+	}
 	os.Exit(code)
 }
 
@@ -332,7 +316,9 @@ func TestConcurrentInsertsStayConsistent(t *testing.T) {
 	ctx := context.Background()
 	base := time.Now().UTC().Truncate(time.Second)
 
-	const workers, perWorker = 4, 25
+	// Heavy contention on one device row is what provoked a PostgreSQL
+	// deadlock in CI; Insert must absorb it through its retry.
+	const workers, perWorker = 8, 30
 	errs := make(chan error, workers*perWorker)
 
 	for w := 0; w < workers; w++ {

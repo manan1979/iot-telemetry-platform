@@ -474,7 +474,8 @@ What is covered:
   boundaries, fleet summary maths.
 - **Ingestion** — persist-then-broadcast ordering, duplicate suppression, no
   broadcast when the write fails, concurrent messages under `-race`.
-- **Repository** (needs `TEST_DATABASE_URL`) — transactional device upsert,
+- **Repository** (needs `TEST_DATABASE_URL`) — deadlock retry classification,
+  transactional device upsert,
   duplicate rejection, out-of-order readings not regressing device state,
   history ordering/window/pagination, `DISTINCT ON` latest-per-device,
   concurrent inserts.
@@ -583,6 +584,12 @@ than blocking startup forever.
 flow through channels into a single loop, so the client set needs no mutex and
 there is exactly one writer goroutine per connection — the contract
 `gorilla/websocket` requires.
+
+**Retry on deadlock.** Concurrent ingestion of the same device can deadlock
+inside PostgreSQL, because the device upsert speculatively inserts against two
+unique indexes. That is transient, so `Insert` retries the whole transaction up
+to four times with a growing backoff and only surfaces an error if it keeps
+failing. CI on Linux found this; a Mac never reproduced it.
 
 **Guarded device upsert.** `WHERE devices.last_seen_at < EXCLUDED.last_seen_at`
 means an out-of-order reading is still stored in the time series but cannot
