@@ -548,7 +548,8 @@ sizes: simulator 23 MB, backend 35 MB, frontend 83 MB.
 - **No retention policy.** The telemetry table grows without bound; production
   would want partitioning or a TimescaleDB hypertable plus a drop policy.
 - **No authentication.** The API and WebSocket are open; CORS and origin checks
-  are the only gate. An interview-scope decision, not a production one.
+  are the only gate. A deliberate scope decision for this build, not a
+  production posture.
 - **Device metadata is telemetry-derived.** There is no provisioning API, so a
   device exists once it has published once.
 - **Frontend config is build-time.** Changing the API origin requires a rebuild.
