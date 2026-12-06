@@ -43,13 +43,13 @@ The simulator can also be run on its own against the public broker — see READM
 
 **Testing** — 88 Go test functions (plus 77 table cases) and 45 frontend tests. Go suites run under `-race`; the repository and full-pipeline suites run against a real PostgreSQL instance.
 
-**Documentation** — `README.md` (architecture diagram, configuration reference, API and WebSocket docs, schema and indexing rationale, troubleshooting, limitations, design trade-offs) and `INTERVIEW_GUIDE.md` (architecture walkthrough plus 29 questions and answers, all tied to code that exists).
+**Documentation** — `README.md` covers the architecture diagram, configuration reference, API and WebSocket documentation, the database schema and indexing rationale, testing instructions, troubleshooting, known limitations, and the design decisions and trade-offs behind the implementation.
 
 ## 4. Verification performed
 
 - **Against the live public broker** (`broker.emqx.io`): 104 messages ingested with zero dropped; REST returning the live fleet; WebSocket clients receiving `telemetry.update` frames; six deliberately malformed publishes rejected (bad JSON, topic/payload device-id mismatch, out-of-range temperature, invalid latitude, bad timestamp, missing field); a duplicate suppressed; a foreign namespace ignored; clean `SIGTERM` shutdown of both processes.
 - **Under Docker Compose**: all four containers healthy; verified in a browser — live map, summary cards, device selection opening both hour-long charts, with chart points growing purely from WebSocket events. Over three minutes of streaming the dashboard issued exactly one `/devices` and one `/telemetry` request. A `docker compose restart backend` was survived: the dashboard reconnected on its own and resynced over REST.
-- **In CI**: Linux CI found two issues a single developer machine never reproduced — a PostgreSQL deadlock under concurrent inserts for the same device (now classified by SQLSTATE and retried), and two test binaries sharing one database because `go test` parallelises packages (each DB-backed suite now migrates a private schema). Both are written up in `INTERVIEW_GUIDE.md` §28.
+- **In CI**: Linux CI found two issues a single developer machine never reproduced — a PostgreSQL deadlock under concurrent inserts for the same device (now classified by SQLSTATE and retried), and two test binaries sharing one database because `go test` parallelises packages (each DB-backed suite now migrates a private schema). Both are described in README §12 and §15.
 
 ## 5. Notable engineering decisions
 
@@ -64,4 +64,4 @@ Known limitations (at-least-once delivery, best-effort live events, single-proce
 
 ---
 
-*Full technical detail: `README.md`. Interview preparation material: `INTERVIEW_GUIDE.md`.*
+*Full technical detail is in `README.md` in the repository.*
