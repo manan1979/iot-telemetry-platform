@@ -415,3 +415,22 @@ func TestPanicIsRecoveredAsInternalError(t *testing.T) {
 		t.Errorf("error = %v", errBody)
 	}
 }
+
+func TestHealthAnswersHeadForContainerProbes(t *testing.T) {
+	server := newTestServer(t, &stubDeviceService{}, stubPinger{}, true)
+
+	req, err := http.NewRequest(http.MethodHead, server.URL+"/api/v1/health", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+
+	resp, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatalf("HEAD /health: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+}

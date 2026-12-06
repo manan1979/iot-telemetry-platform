@@ -38,6 +38,9 @@ func NewRouter(deps Dependencies) http.Handler {
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Method(http.MethodGet, "/health", deps.Health)
+		// Container probes and load balancers commonly send HEAD; chi does not
+		// derive it from the GET route.
+		r.Method(http.MethodHead, "/health", deps.Health)
 		r.Method(http.MethodGet, "/ws", deps.WebSocket)
 
 		r.Route("/devices", func(r chi.Router) {

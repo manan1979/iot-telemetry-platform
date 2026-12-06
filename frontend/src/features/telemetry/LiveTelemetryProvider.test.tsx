@@ -194,3 +194,22 @@ describe('LiveTelemetryProvider', () => {
     expect(screen.getByTestId('last-event')).toHaveTextContent('none')
   })
 })
+
+describe('LiveTelemetryProvider resynchronisation', () => {
+  it('refetches after a reconnect but not on the first connect', async () => {
+    renderProvider()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+
+    act(() => MockWebSocket.latest().onopen?.())
+    expect(invalidate).not.toHaveBeenCalled()
+
+    act(() => MockWebSocket.latest().onclose?.())
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 800))
+    })
+    act(() => MockWebSocket.latest().onopen?.())
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.fleet })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['telemetry', 'history'] })
+  })
+})

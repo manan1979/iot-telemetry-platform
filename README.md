@@ -158,6 +158,11 @@ docker compose up --build
 - API: http://localhost:8080/api/v1/health
 - PostgreSQL: `localhost:5432` (volume `postgres-data`)
 
+Published ports are configurable (`FRONTEND_PORT`, `BACKEND_PORT`,
+`POSTGRES_PORT`) for hosts where those are already taken. Moving the backend
+port also means updating `VITE_API_BASE_URL` and `CORS_ALLOWED_ORIGINS`, then
+rebuilding the frontend image — Vite inlines the API origin at build time.
+
 The backend waits for the `postgres` health check before starting and applies
 its migrations itself. The simulator depends on nothing but the broker.
 
@@ -473,13 +478,24 @@ What is covered:
 
 ### Verified against the live public broker
 
-`broker.emqx.io` was used for an end-to-end run (3 devices, 5 s cadence):
-104 messages ingested with 0 dropped, REST endpoints returning the live fleet,
-WebSocket clients receiving `telemetry.update` frames, deliberately malformed
-publishes rejected (malformed JSON, topic/payload mismatch, out-of-range
-temperature, invalid latitude, bad timestamp, missing field), a duplicate
-suppressed, a foreign namespace ignored, and both processes shutting down
-cleanly on `SIGTERM`.
+Run locally against `broker.emqx.io` (3–5 devices): 104 messages ingested with
+0 dropped, REST endpoints returning the live fleet, WebSocket clients receiving
+`telemetry.update` frames, deliberately malformed publishes rejected (malformed
+JSON, topic/payload mismatch, out-of-range temperature, invalid latitude, bad
+timestamp, missing field), a duplicate suppressed, a foreign namespace ignored,
+and both processes shutting down cleanly on `SIGTERM`.
+
+### Verified under Docker Compose
+
+Full stack built and run (`postgres`, `backend`, `frontend`, `simulator`), all
+four containers reporting healthy. Verified in a real browser against the
+compose stack: live map with per-device temperature/humidity bubbles, summary
+cards, device selection opening the hour-long temperature and humidity charts,
+and chart points growing purely from WebSocket events — over three minutes of
+streaming the dashboard issued exactly one `/devices` and one
+`/telemetry` request. A `docker compose restart backend` was survived: the
+dashboard reconnected on its own and resynced both queries over REST. Image
+sizes: simulator 23 MB, backend 35 MB, frontend 83 MB.
 
 ## 13. Troubleshooting
 
@@ -492,6 +508,7 @@ cleanly on `SIGTERM`.
 | `health` reports `"mqtt": "disconnected"` | Broker unreachable. The API keeps serving history; paho retries with backoff and resubscribes on reconnect. |
 | Backend exits with `DATABASE_URL is required` | `.env` not loaded or the variable not exported. |
 | `address already in use` | Another instance is bound to `HTTP_ADDR`. |
+| Compose fails with `Bind for 0.0.0.0:8080 failed: port is already allocated` | Something else on the host owns that port. Override `BACKEND_PORT`, `FRONTEND_PORT` or `POSTGRES_PORT` in `.env`. If you move the backend port you must also update `VITE_API_BASE_URL` (and rebuild the frontend) and add the new dashboard origin to `CORS_ALLOWED_ORIGINS`. |
 | Frontend calls the wrong API host | `VITE_API_BASE_URL` is baked in at build time — rebuild the image/bundle after changing it. |
 | Map tiles blank | OpenStreetMap tiles need outbound internet from the browser. |
 
@@ -561,6 +578,10 @@ immediately instead of waiting for the next fleet refetch.
 cached fleet and the open history window in place (dedup, in-order insert,
 trim). Refetching an hour of history on every reading would be the obvious
 wrong answer.
+
+**Resync on reconnect.** Anything ingested while a client's socket was down was
+never broadcast to it, so the provider invalidates the fleet and history queries
+on a *re*-connect (not the first connect) and lets REST fill the gap.
 
 **One WebSocket for the app.** The socket lives in a provider at the root;
 components consume cache updates. No component opens its own connection.

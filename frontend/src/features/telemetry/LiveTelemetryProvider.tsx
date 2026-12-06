@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { queryKeys } from '@/api/queryKeys'
 import { config, websocketUrl } from '@/config'
@@ -81,6 +81,21 @@ export function LiveTelemetryProvider({ children }: { children: ReactNode }) {
 
   const url = useMemo(websocketUrl, [])
   const { status, reconnectAttempts } = useWebSocket({ url, onMessage: handleMessage })
+
+  // Anything ingested while the socket was down was never broadcast to this
+  // client, so a reconnect resyncs from REST instead of leaving a hole in the
+  // fleet state and the open history window.
+  const hasConnected = useRef(false)
+  useEffect(() => {
+    if (status !== 'open') return
+
+    if (hasConnected.current) {
+      lastSeenTimestamps.current.clear()
+      void queryClient.invalidateQueries({ queryKey: queryKeys.fleet })
+      void queryClient.invalidateQueries({ queryKey: ['telemetry', 'history'] })
+    }
+    hasConnected.current = true
+  }, [queryClient, status])
 
   const value = useMemo<LiveTelemetryValue>(
     () => ({ status, reconnectAttempts, lastEventAt }),

@@ -21,6 +21,6 @@ USER app
 EXPOSE 8080
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
-    CMD wget --quiet --spider http://127.0.0.1:8080/api/v1/health || exit 1
+    CMD wget --quiet --output-document=/dev/null http://127.0.0.1:8080/api/v1/health || exit 1
 
 ENTRYPOINT ["/usr/local/bin/api"]
